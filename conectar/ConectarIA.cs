@@ -4,9 +4,9 @@
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.IO; using System.Linq; using System.Net; using System.Net.Sockets;
 using System.Text; using System.Text.RegularExpressions; using System.Threading; using System.Web.Script.Serialization; using System.Windows.Forms; using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Conectar IA - Naoriky Filtro de IA")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 class Aviso : Exception { public Aviso(string m) : base(m) { } }
-class Pedido { public string Metodo, Caminho; public Dictionary<string,string> Cab = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); public byte[] Corpo = new byte[0]; public string C(string n) { string v; return Cab.TryGetValue(n, out v) ? v : ""; } }
+class Pedido { public string Metodo, Caminho, Busca = ""; public Dictionary<string,string> Cab = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); public byte[] Corpo = new byte[0]; public string C(string n) { string v; return Cab.TryGetValue(n, out v) ? v : ""; } }
 static class Programa {
   const string SITE = "https://naoriky-vfx.github.io", PAGINA = SITE + "/naoriky-filtro-de-ia/";
   static int porta = 8791; static readonly object VEZ = new object();
@@ -94,7 +94,7 @@ static class Programa {
     var exe = Acha(ia); if (exe == null) throw new Aviso("Não achei o " + NOMES[ia] + " neste PC.");
     Match img = null; var b = V(d, "imagem") as string;
     if (!string.IsNullOrEmpty(b)) { img = Regex.Match(b, "^data:(image/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$"); if (!img.Success) throw new Aviso("Essa imagem não abriu. Use PNG ou JPG."); }
-    string texto = Corta(V(d, "texto") as string ?? "", 30000), regras = Corta(V(d, "regras") as string ?? "", 8000), s;
+    string texto = Corta(V(d, "texto") as string ?? "", 30000), regras = Corta(V(d, "regras") as string ?? "", 12000), s;
     // pasta vazia e temporaria: a IA nao comeca dentro de nenhum projeto
     var pasta = Path.Combine(Path.GetTempPath(), "filtro-ia-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(pasta);
     try { erroDaIA = ""; s = ia == "pc" ? DoClaude(exe, texto, img, regras, pasta) : ia == "codexpc" ? DoCodex(exe, texto, img, regras, pasta) : DoAgy(exe, texto, img, regras, pasta); }
@@ -110,7 +110,7 @@ static class Programa {
     var cab = new List<byte>(); int c;
     while ((c = s.ReadByte()) >= 0) { cab.Add((byte)c); int n = cab.Count; if (n > 32768) return null; if (n > 3 && cab[n - 1] == 10 && cab[n - 2] == 13 && cab[n - 3] == 10) break; }
     var l = Encoding.ASCII.GetString(cab.ToArray()).Split(new[] { "\r\n" }, StringSplitOptions.None); var p0 = l[0].Split(' '); if (p0.Length < 3) return null;
-    var p = new Pedido { Metodo = p0[0], Caminho = p0[1].Split('?')[0] };
+    var p = new Pedido { Metodo = p0[0], Caminho = p0[1].Split('?')[0], Busca = p0[1].Contains('?') ? p0[1].Substring(p0[1].IndexOf('?') + 1) : "" };
     foreach (var x in l.Skip(1)) { int i = x.IndexOf(':'); if (i > 0) p.Cab[x.Substring(0, i).Trim()] = x.Substring(i + 1).Trim(); }
     int t; int.TryParse(p.C("Content-Length"), out t); if (t < 0 || t > 15000000) { p.Metodo = "GRANDE"; return p; }
     p.Corpo = new byte[t]; int lido = 0; while (lido < t) { int q = s.Read(p.Corpo, lido, t - lido); if (q <= 0) return null; lido += q; }
@@ -120,6 +120,13 @@ static class Programa {
     var b = Encoding.UTF8.GetBytes(corpo);
     var h = Encoding.ASCII.GetBytes("HTTP/1.1 " + estado + "\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: " + b.Length + "\r\nCache-Control: no-store\r\nConnection: close\r\n" + string.Join("", cab.Select(x => x + "\r\n")) + "\r\n");
     s.Write(h, 0, h.Length); s.Write(b, 0, b.Length); s.Flush();
+  }
+  // busca publica de modelos nestes sites, uma por clique da pessoa; nenhum outro endereco e aceito
+  static readonly string[] LE = { "https://modelscope.cn/openapi/v1/models?", "https://arcenciel.io/api/models/search?", "https://civarchive.com/api/search?" };
+  static string Baixa(string u) {
+    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+    var q = (HttpWebRequest)WebRequest.Create(u); q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 20000; q.UserAgent = "filtro-de-ia"; q.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+    using (var r = (HttpWebResponse)q.GetResponse()) { if (r.StatusCode != HttpStatusCode.OK) return null; using (var l = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) { var b = new char[12000000]; int n = l.ReadBlock(b, 0, b.Length); return new string(b, 0, n); } }
   }
   static void Atende(TcpClient t) {
     try { using (t) using (var s = t.GetStream()) {
@@ -133,6 +140,13 @@ static class Programa {
       if (p.Metodo == "GRANDE") { Manda(s, "413 Payload Too Large", "{\"erro\":\"Imagem grande demais.\"}", cors); return; }
       if (p.Metodo == "OPTIONS" && site) { Manda(s, "204 No Content", "", cors.Concat(new[] { "Access-Control-Allow-Methods: GET, POST", "Access-Control-Allow-Headers: Content-Type", "Access-Control-Allow-Private-Network: true" }).ToArray()); return; }
       if (p.Metodo == "GET" && p.Caminho == "/ias") { Manda(s, "200 OK", Json().Serialize(IDS.Where(k => Acha(k) != null).Select(k => D("id", k, "n", NOMES[k])).ToList()), cors); return; }
+      if (p.Metodo == "GET" && p.Caminho == "/ler") {
+        if (p.Busca == "") { Manda(s, "200 OK", "{\"ler\":1}", cors); return; }
+        string x = p.Busca.StartsWith("u=") ? Uri.UnescapeDataString(p.Busca.Substring(2)) : "", lido = null;
+        if (!LE.Any(k => x.StartsWith(k, StringComparison.Ordinal)) || Regex.IsMatch(x, @"[\s#]")) { Manda(s, "403 Forbidden", "{}", cors); return; }
+        try { lido = Baixa(x); } catch { }
+        Manda(s, lido == null ? "502 Bad Gateway" : "200 OK", lido ?? "{}", cors); return;
+      }
       if (p.Metodo != "POST" || p.Caminho != "/claude") { Manda(s, "403 Forbidden", "{}", cors); return; }
       object r;
       try { lock (VEZ) r = Pergunta(Json().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(p.Corpo))); }
@@ -141,6 +155,16 @@ static class Programa {
     } } catch { }
   }
 
+  // abriu uma versao mais nova: fecha a antiga e troca a copia, sem perguntar
+  static void Atualiza() {
+    try {
+      string eu = Application.ExecutablePath, c = Copia(); if (!File.Exists(c) || string.Equals(eu, c, StringComparison.OrdinalIgnoreCase)) return;
+      if (new Version(FileVersionInfo.GetVersionInfo(c).FileVersion) >= new Version(FileVersionInfo.GetVersionInfo(eu).FileVersion)) return;
+      int meu = Process.GetCurrentProcess().Id;
+      foreach (var p in Process.GetProcesses().Where(x => x.Id != meu && Regex.IsMatch(x.ProcessName, "^" + Regex.Escape(Nome()) + @"( ?\(\d+\))?$"))) try { p.Kill(); p.WaitForExit(5000); } catch { }
+      File.Copy(eu, c, true);
+    } catch { }
+  }
   // a copia fica numa pasta fixa: se a pessoa apagar o arquivo baixado, ele continua ligando com o Windows
   const string CHAVE = @"Software\Microsoft\Windows\CurrentVersion\Run";
   static string Nome() { return "Conectar-IA" + (porta == 8791 ? "" : "-" + porta); }
@@ -175,7 +199,7 @@ static class Programa {
 
   [STAThread] static void Main(string[] a) {
     if (a.Length > 0) int.TryParse(a[0], out porta);
-    Application.EnableVisualStyles();
+    Application.EnableVisualStyles(); Atualiza();
     var l = new TcpListener(IPAddress.Loopback, porta); l.ExclusiveAddressUse = true;
     try { l.Start(); } catch (SocketException) { return; } // ja esta ligado
     new Thread(() => { while (true) { TcpClient c; try { c = l.AcceptTcpClient(); } catch { return; } ThreadPool.QueueUserWorkItem(_ => Atende(c)); } }) { IsBackground = true }.Start();

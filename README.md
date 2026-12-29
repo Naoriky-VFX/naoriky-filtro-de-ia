@@ -11,6 +11,10 @@ Busca modelos, LoRAs, plugins e ferramentas de IA e diz qual arquivo baixar para
 3. Digite o que procura, por exemplo "cinema krea 2", e escolha o tipo ao lado: LoRA, modelo, plugin, ferramenta e outros. Também dá para colar um link do Hugging Face, do Civitai ou do GitHub.
 4. Clique em **Analisar** no resultado. O melhor arquivo aparece marcado.
 
+## Prompts prontos
+
+No tipo, escolha **Prompt de imagem** ou **Prompt de vídeo**. Cada resultado mostra o exemplo, o texto e, quando o autor publicou, a seed e as LoRAs. Clique em **Copiar prompt**, ou em **Adaptar com a IA** para reescrever o texto para outro modelo. Fontes: Civitai e [awesome-gpt-image-2](https://github.com/freestylefly/awesome-gpt-image-2) (licença MIT).
+
 ## Scanner (opcional, só no computador)
 
 Clique em **Buscar no meu PC** e escolha a pasta ou o disco onde estão os seus modelos. O site mostra o que você já tem e quais LoRAs combinam com os seus modelos. Só nomes e tamanhos dos arquivos são lidos, e a lista fica no seu navegador.
@@ -26,6 +30,7 @@ A chave fica no seu navegador e vai direto para o serviço escolhido. Ela não p
 Se você já usa o Claude, o Codex ou o Antigravity no computador, clique em **Configurar IA** e em **Conectar IA do meu PC**. Na primeira vez, o programa **Conectar-IA** é baixado: abra o arquivo e clique em **Pronto**. Ele fica no ícone perto do relógio e, se você deixar marcado, liga junto com o Windows.
 
 - As perguntas usam a sua conta e o seu limite de uso.
+- O programa também busca no ModelScope, no Arc en Ciel e no CivArchive, que o navegador não acessa sozinho.
 - O programa só atende este site. A IA recebe a pergunta e responde, sem executar comandos.
 - O Windows pode avisar que o programa é desconhecido, porque ele não tem assinatura digital. O código está na pasta `conectar`.
 - Para parar, clique com o botão direito no ícone e escolha **Desligar**. Para não ligar mais com o Windows, desmarque a opção no mesmo menu.
