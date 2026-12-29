@@ -6,18 +6,18 @@ Busca modelos, LoRAs, plugins e ferramentas de IA e diz qual arquivo baixar para
 
 ## Como usar
 
-1. Escolha a sua placa: RTX 3080 Ti, 4090, 4060 (8 GB), 5060 Ti (16 GB) ou 5060 (8 GB).
+1. Escolha a sua placa de vídeo, da RTX 3060 à RTX 5090.
 2. Digite a sua memória RAM, por exemplo 32, e salve.
 3. Digite o que procura, por exemplo "cinema krea 2", e escolha o tipo ao lado: LoRA, modelo, plugin, ferramenta e outros. Também dá para colar um link do Hugging Face, do Civitai ou do GitHub.
 4. Clique em **Analisar** no resultado. O melhor arquivo aparece marcado.
 
 ## Scanner (opcional, só no computador)
 
-Clique em **Escolher pasta** e selecione a pasta do ComfyUI. O site mostra o que você já tem e quais LoRAs combinam com os seus modelos. Só nomes e tamanhos dos arquivos são lidos, e a lista fica no seu navegador.
+Clique em **Buscar no meu PC** e escolha a pasta ou o disco onde estão os seus modelos. O site mostra o que você já tem e quais LoRAs combinam com os seus modelos. Só nomes e tamanhos dos arquivos são lidos, e a lista fica no seu navegador.
 
 ## Chat com IA (opcional)
 
-No chat você pode mandar o print da página de um modelo e perguntar qual arquivo baixar. Para isso, clique em **Configurar IA** e use a sua própria chave do Claude, Gemini, OpenAI ou OpenRouter.
+No chat você pode pedir um modelo ou LoRA, e a IA procura e mostra os melhores para a sua placa. Também pode colar o print da página de um modelo e perguntar qual arquivo baixar. Para isso, clique em **Configurar IA** e use a sua própria chave do Claude, Gemini, OpenAI ou OpenRouter.
 
 A chave fica no seu navegador e vai direto para o serviço escolhido. Ela não passa por este site. O uso é cobrado na sua conta. Só marque **Lembrar a chave** em um computador seu.
 
@@ -27,3 +27,7 @@ A chave fica no seu navegador e vai direto para o serviço escolhido. Ela não p
 - Sem a memória RAM preenchida, a conta usa apenas a memória da placa.
 - O GitHub aceita poucas buscas por minuto. O site avisa quando isso acontece.
 - As imagens de exemplo pertencem aos autores dos modelos.
+
+## Direitos autorais
+
+© 2026 Naoriky. Todos os direitos reservados. Criado por [Evandro Tavares](https://portfolio.programer.site/).
