@@ -17,7 +17,7 @@ Clique em **Buscar no meu PC** e escolha a pasta ou o disco onde estão os seus 
 
 ## Chat com IA (opcional)
 
-No chat você pode pedir um modelo ou LoRA, e a IA procura e mostra os melhores para a sua placa. Também pode colar o print da página de um modelo e perguntar qual arquivo baixar. Para isso, clique em **Configurar IA** e use a sua própria chave do Claude, Gemini, OpenAI ou OpenRouter.
+No chat você pode pedir um modelo ou LoRA, e a IA procura e mostra os melhores para a sua placa. Ela também filtra a lista da tela, acha modelos para uma LoRA e monta um conjunto, por exemplo modelo de vídeo, LoRA, voz e upscale. Se a combinação não funciona, ela avisa e sugere outra. Também pode colar o print da página de um modelo e perguntar qual arquivo baixar. Para isso, clique em **Configurar IA** e use a sua própria chave do Claude, Gemini, OpenAI ou OpenRouter.
 
 A chave fica no seu navegador e vai direto para o serviço escolhido. Ela não passa por este site. O uso é cobrado na sua conta. Só marque **Lembrar a chave** em um computador seu.
 
