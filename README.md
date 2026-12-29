@@ -21,6 +21,15 @@ No chat você pode pedir um modelo ou LoRA, e a IA procura e mostra os melhores 
 
 A chave fica no seu navegador e vai direto para o serviço escolhido. Ela não passa por este site. O uso é cobrado na sua conta. Só marque **Lembrar a chave** em um computador seu.
 
+### Usar a IA do seu PC, sem chave (Windows)
+
+Se você já usa o Claude, o Codex ou o Antigravity no computador, clique em **Configurar IA** e em **Conectar IA do meu PC**. Na primeira vez, o programa **Conectar-IA** é baixado: abra o arquivo e clique em **Pronto**. Ele fica no ícone perto do relógio e, se você deixar marcado, liga junto com o Windows.
+
+- As perguntas usam a sua conta e o seu limite de uso.
+- O programa só atende este site. A IA recebe a pergunta e responde, sem executar comandos.
+- O Windows pode avisar que o programa é desconhecido, porque ele não tem assinatura digital. O código está na pasta `conectar`.
+- Para parar, clique com o botão direito no ícone e escolha **Desligar**. Para não ligar mais com o Windows, desmarque a opção no mesmo menu.
+
 ## Limites
 
 - As indicações usam o tamanho do arquivo e o nome do formato. São estimativas, não testes na placa.
