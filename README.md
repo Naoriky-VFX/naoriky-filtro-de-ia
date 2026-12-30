@@ -47,4 +47,4 @@ Em Configurar IA dá para escolher o modelo de cada IA; o mais leve já vem esco
 
 ## Direitos autorais
 
-© 2026 Naoriky. Todos os direitos reservados. Criado por [Evandro Tavares, NET&TEC INFORM@TIC@](https://portfolio.programer.site/).
+© 2026 Naoriky. Todos os direitos reservados. Criado por [NET&TEC INFORM@TIC@](https://portfolio.programer.site/).
