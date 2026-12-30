@@ -4,7 +4,7 @@
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.IO; using System.Linq; using System.Net; using System.Net.Sockets;
 using System.Text; using System.Text.RegularExpressions; using System.Threading; using System.Web.Script.Serialization; using System.Windows.Forms; using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Conectar IA - Naoriky Filtro de IA")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 class Aviso : Exception { public Aviso(string m) : base(m) { } }
 class Pedido { public string Metodo, Caminho, Busca = ""; public Dictionary<string,string> Cab = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); public byte[] Corpo = new byte[0]; public string C(string n) { string v; return Cab.TryGetValue(n, out v) ? v : ""; } }
 static class Programa {
@@ -122,10 +122,37 @@ static class Programa {
     s.Write(h, 0, h.Length); s.Write(b, 0, b.Length); s.Flush();
   }
   // busca publica de modelos nestes sites, uma por clique da pessoa; nenhum outro endereco e aceito
-  static readonly string[] LE = { "https://modelscope.cn/openapi/v1/models?", "https://arcenciel.io/api/models/search?", "https://civarchive.com/api/search?" };
-  static string Baixa(string u) {
+  static readonly string[][] LE = {
+    new[] { "GET", @"^https://modelscope\.cn/openapi/v1/models\?" },
+    new[] { "GET", @"^https://arcenciel\.io/api/models/search\?" },
+    new[] { "GET", @"^https://civarchive\.com/api/search\?" },
+    new[] { "PUT", @"^https://www\.modelscope\.cn/api/v1/dolphin/skills$" },
+    new[] { "GET", @"^https://www\.sandbase\.ai/(catalog-data\?view=skills|lab/data/prompts/[a-z0-9-]+\.json)$" },
+    new[] { "GET", @"^https://api\.pixai\.art/v2/(artwork|generation-model)/search\?" },
+    new[] { "GET", @"^https://www\.meigen\.ai/api/images\?" },
+    new[] { "GET", @"^https://www\.atlascloud\.ai/prompts-hub/prompt-data/[a-z0-9.-]+/en$" },
+    new[] { "GET", @"^https://prompthero\.com/[a-z0-9-]+-prompts$" },
+    new[] { "GET", @"^https://www\.promptspace\.in/search\?q=" },
+    new[] { "GET", @"^https://www\.feedough\.com/(claude-skills|ai-image-prompt-library)/$" },
+    new[] { "GET", @"^https://ulazai\.com/directory/$" },
+    new[] { "GET", @"^https://maxvideoai\.com/examples$" },
+    new[] { "GET", @"^https://seedancelib\.com/$" },
+    new[] { "GET", @"^https://vivideo\.ai/(skills|examples)$" },
+    new[] { "GET", @"^https://www\.runcomfy\.com/(skills|api/workflow-search/en)$" },
+    new[] { "GET", @"^https://comfy\.icu/explore\?q=" },
+    new[] { "GET", @"^https://comfyui-wiki\.com/en/workflows$" },
+    new[] { "POST", @"^https://www\.runninghub\.ai/api/webapp/list$" },
+    new[] { "GET", @"^https://opencsg\.com/api/v1/models\?" },
+    new[] { "POST", @"^https://wisemodel\.cn/project/api/v1/queryprojectlist$" },
+    new[] { "POST", @"^https://voice-models\.com/fetch_data\.php$" },
+    new[] { "GET", @"^https://lmstudio\.ai/models$" },
+    new[] { "GET", @"^https://sourceforge\.net/directory/\?q=" },
+    new[] { "GET", @"^https://gitcode\.com/search\?q=" } };
+  static string Baixa(string u, string metodo, string corpo) {
     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
     var q = (HttpWebRequest)WebRequest.Create(u); q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 20000; q.UserAgent = "filtro-de-ia"; q.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+    q.Method = metodo;
+    if (corpo != "") { var b = Encoding.UTF8.GetBytes(corpo); q.ContentType = corpo[0] == '{' ? "application/json" : "application/x-www-form-urlencoded"; q.ContentLength = b.Length; using (var w = q.GetRequestStream()) w.Write(b, 0, b.Length); }
     using (var r = (HttpWebResponse)q.GetResponse()) { if (r.StatusCode != HttpStatusCode.OK) return null; using (var l = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) { var b = new char[12000000]; int n = l.ReadBlock(b, 0, b.Length); return new string(b, 0, n); } }
   }
   static void Atende(TcpClient t) {
@@ -141,10 +168,11 @@ static class Programa {
       if (p.Metodo == "OPTIONS" && site) { Manda(s, "204 No Content", "", cors.Concat(new[] { "Access-Control-Allow-Methods: GET, POST", "Access-Control-Allow-Headers: Content-Type", "Access-Control-Allow-Private-Network: true" }).ToArray()); return; }
       if (p.Metodo == "GET" && p.Caminho == "/ias") { Manda(s, "200 OK", Json().Serialize(IDS.Where(k => Acha(k) != null).Select(k => D("id", k, "n", NOMES[k])).ToList()), cors); return; }
       if (p.Metodo == "GET" && p.Caminho == "/ler") {
-        if (p.Busca == "") { Manda(s, "200 OK", "{\"ler\":1}", cors); return; }
-        string x = p.Busca.StartsWith("u=") ? Uri.UnescapeDataString(p.Busca.Substring(2)) : "", lido = null;
-        if (!LE.Any(k => x.StartsWith(k, StringComparison.Ordinal)) || Regex.IsMatch(x, @"[\s#]")) { Manda(s, "403 Forbidden", "{}", cors); return; }
-        try { lido = Baixa(x); } catch { }
+        if (p.Busca == "") { Manda(s, "200 OK", "{\"ler\":2}", cors); return; }
+        int ic = p.Busca.IndexOf("&c="); string x = p.Busca.StartsWith("u=") ? Uri.UnescapeDataString(ic < 0 ? p.Busca.Substring(2) : p.Busca.Substring(2, ic - 2)) : "", co = ic < 0 ? "" : Uri.UnescapeDataString(p.Busca.Substring(ic + 3)), lido = null;
+        var re = LE.FirstOrDefault(k => Regex.IsMatch(x, k[1]));
+        if (re == null || Regex.IsMatch(x, @"[\s#]") || co.Length > 4000 || (co != "") != (re[0] != "GET")) { Manda(s, "403 Forbidden", "{}", cors); return; }
+        try { lido = Baixa(x, re[0], co); } catch { }
         Manda(s, lido == null ? "502 Bad Gateway" : "200 OK", lido ?? "{}", cors); return;
       }
       if (p.Metodo != "POST" || p.Caminho != "/claude") { Manda(s, "403 Forbidden", "{}", cors); return; }
