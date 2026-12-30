@@ -4,7 +4,7 @@
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.IO; using System.Linq; using System.Net; using System.Net.Sockets;
 using System.Runtime.InteropServices; using System.Text; using System.Text.RegularExpressions; using System.Threading; using System.Web.Script.Serialization; using System.Windows.Forms; using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Conectar IA - Naoriky Filtro de IA")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 class Aviso : Exception { public Aviso(string m) : base(m) { } }
 class Pedido { public string Metodo, Caminho, Busca = ""; public Dictionary<string,string> Cab = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); public byte[] Corpo = new byte[0]; public string C(string n) { string v; return Cab.TryGetValue(n, out v) ? v : ""; } }
 static class Programa {
@@ -239,7 +239,7 @@ static class Programa {
       if (p.Metodo == "OPTIONS" && site) { Manda(s, "204 No Content", "", cors.Concat(new[] { "Access-Control-Allow-Methods: GET, POST", "Access-Control-Allow-Headers: Content-Type", "Access-Control-Allow-Private-Network: true" }).ToArray()); return; }
       if (p.Metodo == "GET" && p.Caminho == "/ias") { Manda(s, "200 OK", Json().Serialize(IDS.Where(k => Acha(k) != null).Select(k => D("id", k, "n", NOMES[k])).ToList()), cors); return; }
       if (p.Metodo == "GET" && p.Caminho == "/ler") {
-        if (p.Busca == "") { Manda(s, "200 OK", "{\"ler\":3}", cors); return; }
+        if (p.Busca == "") { Manda(s, "200 OK", "{\"ler\":4}", cors); return; }
         int ic = p.Busca.IndexOf("&c="); string x = p.Busca.StartsWith("u=") ? Uri.UnescapeDataString(ic < 0 ? p.Busca.Substring(2) : p.Busca.Substring(2, ic - 2)) : "", co = ic < 0 ? "" : Uri.UnescapeDataString(p.Busca.Substring(ic + 3)), lido = null;
         var re = LE.FirstOrDefault(k => Regex.IsMatch(x, k[1]));
         if (re == null || Regex.IsMatch(x, @"[\s#]") || co.Length > 4000 || (co != "") != (re[0] != "GET")) { Manda(s, "403 Forbidden", "{}", cors); return; }
@@ -247,6 +247,7 @@ static class Programa {
         Manda(s, lido == null ? "502 Bad Gateway" : "200 OK", lido ?? "{}", cors); return;
       }
       if (p.Caminho == "/pasta" && (p.Metodo == "GET" || p.Metodo == "POST")) { Pasta(s, p, cors); return; }
+      if (p.Metodo == "POST" && p.Caminho == "/atualizar") { Manda(s, "200 OK", "{}", cors); new Thread(Renova) { IsBackground = true }.Start(); return; }
       if (p.Metodo != "POST" || p.Caminho != "/claude") { Manda(s, "403 Forbidden", "{}", cors); return; }
       object r;
       try { lock (VEZ) r = Pergunta(Json().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(p.Corpo))); }
@@ -255,6 +256,31 @@ static class Programa {
     } } catch { }
   }
 
+  // ===== atualizacao: olha no site do proprio programa se saiu versao nova; so troca se o arquivo baixado conferir com o codigo publicado =====
+  static string origem = PAGINA; static readonly object TROCA = new object(); static TcpListener ouvido; static SynchronizationContext tela;
+  static byte[] Busca1(string arq) {
+    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+    var q = (HttpWebRequest)WebRequest.Create(origem + arq + "?v=" + DateTime.UtcNow.Ticks); q.AllowAutoRedirect = false; q.Timeout = q.ReadWriteTimeout = 30000; q.UserAgent = "conectar-ia";
+    using (var r = (HttpWebResponse)q.GetResponse()) { if (r.StatusCode != HttpStatusCode.OK) return null; using (var s = r.GetResponseStream()) using (var m = new MemoryStream()) { var b = new byte[65536]; int n; while ((n = s.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (m.Length > 20000000) return null; } return m.ToArray(); } }
+  }
+  static void Renova() {
+    if (!Monitor.TryEnter(TROCA)) return;
+    try {
+      var j = Busca1("versao.json"); if (j == null) return; var d = Json().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(j));
+      var nova = new Version(V(d, "versao") as string); if (nova <= System.Reflection.Assembly.GetExecutingAssembly().GetName().Version) return;
+      var e = Busca1("Conectar-IA.exe"); if (e == null) return;
+      using (var h = System.Security.Cryptography.SHA256.Create()) if (!BitConverter.ToString(h.ComputeHash(e)).Replace("-", "").Equals(V(d, "sha256") as string, StringComparison.OrdinalIgnoreCase)) return;
+      string c = Copia(), n = c + ".novo", v = c + ".velho"; Directory.CreateDirectory(Path.GetDirectoryName(c)); File.WriteAllBytes(n, e);
+      if (new Version(FileVersionInfo.GetVersionInfo(n).FileVersion) != nova) { File.Delete(n); return; }
+      lock (VEZ) { // espera a IA terminar de responder
+        while (busca != null && !busca.Fim) Thread.Sleep(500);
+        if (File.Exists(v)) File.Delete(v); bool tinha = File.Exists(c); if (tinha) File.Move(c, v);
+        try { File.Move(n, c); ouvido.Stop(); Process.Start(new ProcessStartInfo(c, porta + (origem == PAGINA ? "" : " \"\" " + origem)) { UseShellExecute = false }); }
+        catch { if (tinha) { if (File.Exists(c)) File.Delete(c); File.Move(v, c); } try { ouvido.Start(); } catch { } return; }
+        tela.Post(_ => Application.Exit(), null); Thread.Sleep(3000);
+      }
+    } catch { } finally { Monitor.Exit(TROCA); }
+  }
   // abriu uma versao mais nova: fecha a antiga e troca a copia, sem perguntar
   static void Atualiza() {
     try {
@@ -298,11 +324,14 @@ static class Programa {
   }
 
   [STAThread] static void Main(string[] a) {
-    if (a.Length > 0) int.TryParse(a[0], out porta); if (a.Length > 1) pastaDeTeste = a[1];
+    if (a.Length > 0) int.TryParse(a[0], out porta); if (a.Length > 1 && a[1] != "") pastaDeTeste = a[1]; if (porta != 8791 && a.Length > 2) origem = a[2];
     Application.EnableVisualStyles(); Atualiza();
     var l = new TcpListener(IPAddress.Loopback, porta); l.ExclusiveAddressUse = true;
-    try { l.Start(); } catch (SocketException) { return; } // ja esta ligado
-    new Thread(() => { while (true) { TcpClient c; try { c = l.AcceptTcpClient(); } catch { return; } ThreadPool.QueueUserWorkItem(_ => Atende(c)); } }) { IsBackground = true }.Start();
+    // depois de se atualizar, a versao antiga leva um instante para largar a porta
+    for (int vez = 0; ; vez++) try { l.Start(); break; } catch (SocketException) { if (!File.Exists(Copia() + ".velho") || vez > 20) return; Thread.Sleep(500); }
+    ouvido = l; tela = new WindowsFormsSynchronizationContext(); try { File.Delete(Copia() + ".velho"); } catch { }
+    new Thread(() => { Thread.Sleep(20000); while (true) { Renova(); Thread.Sleep(6 * 3600 * 1000); } }) { IsBackground = true }.Start();
+    new Thread(() => { while (true) { TcpClient c; try { c = l.AcceptTcpClient(); } catch { Thread.Sleep(500); continue; } ThreadPool.QueueUserWorkItem(_ => Atende(c)); } }) { IsBackground = true }.Start();
     // sem janela: fica so no icone perto do relogio, para nao atrapalhar quem esta usando o PC
     var menu = new ContextMenuStrip();
     menu.Items.Add("ABRIR O SITE", null, (s, e) => { try { Process.Start(PAGINA); } catch { } });

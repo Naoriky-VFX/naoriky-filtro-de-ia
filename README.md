@@ -30,7 +30,7 @@ A chave fica no seu navegador e vai direto para o serviço escolhido. Ela não p
 Se você já usa o Claude, o Codex ou o Antigravity no computador, clique em **Configurar IA** e em **Conectar IA do meu PC**. Na primeira vez, o programa **Conectar-IA** é baixado: abra o arquivo e clique em **Pronto**. Ele fica no ícone perto do relógio e, se você deixar marcado, liga junto com o Windows.
 
 - As perguntas usam a sua conta e o seu limite de uso.
-- O programa também busca em sites que o navegador não acessa sozinho, como ModelScope, CivArchive, PixAI, RunComfy, SandBase e Voice Models. Quem já tinha o programa precisa baixar a versão nova uma vez.
+- O programa também busca em sites que o navegador não acessa sozinho, como ModelScope, CivArchive, PixAI, RunComfy, SandBase e Voice Models. A partir da versão 1.4 ele se atualiza sozinho: confere neste site se saiu versão nova e só troca se o arquivo for igual ao publicado. Quem tem uma versão anterior precisa baixar uma última vez.
 - A busca no PC só começa depois que você escolhe a pasta, e lê apenas nomes e tamanhos.
 - O programa só atende este site. A IA recebe a pergunta e responde, sem executar comandos.
 - O Windows pode avisar que o programa é desconhecido, porque ele não tem assinatura digital. O código está na pasta `conectar`.
