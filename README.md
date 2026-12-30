@@ -31,6 +31,8 @@ Se você já usa o Claude, o Codex ou o Antigravity no computador, clique em **C
 
 - As perguntas usam a sua conta e o seu limite de uso.
 - O programa também busca em sites que o navegador não acessa sozinho, como ModelScope, CivArchive, PixAI, RunComfy, SandBase e Voice Models. A partir da versão 1.4 ele se atualiza sozinho: confere neste site se saiu versão nova e só troca se o arquivo for igual ao publicado. Quem tem uma versão anterior precisa baixar uma última vez.
+
+Em Configurar IA dá para escolher o modelo de cada IA; o mais leve já vem escolhido. A busca da IA na internet só é ligada quando a pessoa pede um vídeo de exemplo no chat.
 - A busca no PC só começa depois que você escolhe a pasta, e lê apenas nomes e tamanhos.
 - O programa só atende este site. A IA recebe a pergunta e responde, sem executar comandos.
 - O Windows pode avisar que o programa é desconhecido, porque ele não tem assinatura digital. O código está na pasta `conectar`.
@@ -45,4 +47,4 @@ Se você já usa o Claude, o Codex ou o Antigravity no computador, clique em **C
 
 ## Direitos autorais
 
-© 2026 Naoriky. Todos os direitos reservados. Criado por [Evandro Tavares](https://portfolio.programer.site/).
+© 2026 Naoriky. Todos os direitos reservados. Criado por [Evandro Tavares, NET&TEC INFORM@TIC@](https://portfolio.programer.site/).

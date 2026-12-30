@@ -4,7 +4,7 @@
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.IO; using System.Linq; using System.Net; using System.Net.Sockets;
 using System.Runtime.InteropServices; using System.Text; using System.Text.RegularExpressions; using System.Threading; using System.Web.Script.Serialization; using System.Windows.Forms; using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Conectar IA - Naoriky Filtro de IA")]
-[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
 class Aviso : Exception { public Aviso(string m) : base(m) { } }
 class Pedido { public string Metodo, Caminho, Busca = ""; public Dictionary<string,string> Cab = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); public byte[] Corpo = new byte[0]; public string C(string n) { string v; return Cab.TryGetValue(n, out v) ? v : ""; } }
 static class Programa {
@@ -58,11 +58,22 @@ static class Programa {
   static object V(Dictionary<string,object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) ? v : null; }
   static Dictionary<string,object> D(params object[] p) { var d = new Dictionary<string,object>(); for (int i = 0; i < p.Length; i += 2) d[(string)p[i]] = p[i + 1]; return d; }
 
-  static string DoClaude(string exe, string texto, Match img, string regras, string pasta) {
+  // os modelos que a conta deste PC oferece
+  static List<object> Modelos(string ia) {
+    var l = new List<object>(); var exe = Acha(ia); if (exe == null) return l;
+    if (ia == "pc") { foreach (var k in new[] { "Haiku", "Sonnet", "Opus", "Fable" }) l.Add(D("id", k.ToLowerInvariant(), "n", "Claude " + k)); return l; }
+    try {
+      var s = Roda(exe, ia == "agypc" ? new[] { "models" } : new[] { "debug", "models" }, "", Path.GetTempPath());
+      if (ia == "agypc") { foreach (var x in s.Split('\n')) { var c = x.Trim().Split('\t'); if (c.Length > 1) l.Add(D("id", c[0].Trim(), "n", c[1].Trim())); } return l; }
+      foreach (var x in ((System.Collections.IEnumerable)V(Json().Deserialize<Dictionary<string,object>>(s), "models")).Cast<Dictionary<string,object>>()) if ("list".Equals(V(x, "visibility"))) l.Add(D("id", V(x, "slug"), "n", V(x, "display_name") ?? V(x, "slug")));
+    } catch { }
+    return l;
+  }
+  static string DoClaude(string exe, string texto, Match img, string regras, string pasta, string modelo, bool web) {
     var c = new List<object>();
     if (img != null) c.Add(D("type", "image", "source", D("type", "base64", "media_type", img.Groups[1].Value, "data", img.Groups[2].Value)));
     c.Add(D("type", "text", "text", texto));
-    var s = Roda(exe, new[] { "-p", "--model", "haiku", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--system-prompt", regras },
+    var s = Roda(exe, new[] { "-p", "--model", modelo == "" ? "haiku" : modelo, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", web ? "WebSearch" : "", "--allowedTools", web ? "WebSearch" : "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--system-prompt", regras },
       Simples(D("type", "user", "message", D("role", "user", "content", c))) + "\n", pasta);
     var f = Linhas(s).LastOrDefault(x => "result".Equals(V(x, "type")));
     if (f == null) return null;
@@ -71,35 +82,47 @@ static class Programa {
   }
   // desliga tudo que age: comando, navegador, tela, plugins
   static readonly string[] SEM = "shell_tool unified_exec apps browser_use browser_use_external in_app_browser computer_use hooks plugins remote_plugin multi_agent image_generation goals skill_mcp_dependency_install tool_suggest view_image".Split(' ');
-  static string DoCodex(string exe, string texto, Match img, string regras, string pasta) {
+  static string DoCodex(string exe, string texto, Match img, string regras, string pasta, string modelo, bool web) {
+    if (modelo == "") modelo = Modelos("codexpc").Select(x => V((Dictionary<string,object>)x, "id") as string).FirstOrDefault(x => Regex.IsMatch(x, "luna|mini")) ?? "";
     var sai = Path.Combine(pasta, "resposta.txt");
-    var a = new List<string> { "exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--web-search", "disabled", "--no-subagents", "--effort", "low", "--color", "never", "-o", sai };
+    var a = new List<string> { "exec", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--web-search", web ? "live" : "disabled", "--no-subagents", "--effort", "low", "--color", "never", "-o", sai };
     foreach (var x in SEM) { a.Add("--disable"); a.Add(x); }
+    if (modelo != "") { a.Add("--model"); a.Add(modelo); }
     if (img != null) { var f = Path.Combine(pasta, "print." + img.Groups[1].Value.Split('/')[1]); File.WriteAllBytes(f, Convert.FromBase64String(img.Groups[2].Value)); a.Add("--image"); a.Add(f); }
     a.Add("-"); Roda(exe, a, regras + "\n\n" + texto, pasta);
     return File.Exists(sai) ? File.ReadAllText(sai, Encoding.UTF8) : null;
   }
-  static string DoAgy(string exe, string texto, Match img, string regras, string pasta) {
+  static string DoAgy(string exe, string texto, Match img, string regras, string pasta, string modelo, bool web) {
     if (img != null) throw new Aviso("O Antigravity não lê print por aqui. Escolha outra IA em Configurar IA.");
     var t = Path.Combine(pasta, "trava.json");
-    File.WriteAllText(t, Json().Serialize(D("agentMode", "", "toolPermission", "strict", "enableTerminalSandbox", true, "permissions", D("allow", new string[0], "ask", new string[0], "deny", new[] { "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "command(*)", "mcp(*)" }))), new UTF8Encoding(false));
-    var s = Roda(exe, new[] { "--settings", t, "--mode", "plan", "--sandbox", "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json", "--model", "gemini-4-hydrogen-low" },
+    File.WriteAllText(t, Json().Serialize(D("agentMode", "", "toolPermission", "strict", "enableTerminalSandbox", true, "permissions", D("allow", web ? new[] { "search_web(*)" } : new string[0], "ask", new string[0], "deny", new[] { "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "command(*)", "mcp(*)" }))), new UTF8Encoding(false));
+    var s = Roda(exe, new[] { "--settings", t, "--mode", "plan", "--sandbox", "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json", "--model", modelo == "" ? "gemini-4-hydrogen-low" : modelo },
       Simples(D("event", "user", "message", D("content", regras + "\n\n" + texto))) + "\n", pasta);
     foreach (var x in Linhas(s).Reverse()) { var d = V(x, "result") as Dictionary<string,object> ?? x; var r = V(d, "response") as string ?? V(d, "result") as string; if (!string.IsNullOrEmpty(r)) return r; }
     return null;
   }
   static string Corta(string s, int n) { return s.Length > n ? s.Substring(0, n) : s; }
+  // o Antigravity da o link embrulhado pelo Google: pega o endereco verdadeiro, sem abrir a pagina
+  static string Destino(string u) {
+    try {
+      ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; var q = (HttpWebRequest)WebRequest.Create(u); q.AllowAutoRedirect = false; q.Timeout = 8000;
+      using (var r = q.GetResponse()) { var l = r.Headers["Location"] ?? ""; return Regex.IsMatch(l, "\\Ahttps?://[^\\s\"\\\\]+\\z") ? l : u; }
+    } catch { return u; }
+  }
   static object Pergunta(Dictionary<string,object> d) {
     var ia = V(d, "ia") as string ?? "pc"; if (!IDS.Contains(ia)) throw new Aviso("Escolha uma IA em Configurar IA.");
+    // so a busca na internet, e so quando a pessoa pede video; o resto continua desligado
+    bool web = true.Equals(V(d, "web")); var modelo = V(d, "modelo") as string ?? ""; if (modelo != "" && !Regex.IsMatch(modelo, @"\A[a-z0-9][a-z0-9._-]{1,60}\z")) throw new Aviso("Escolha o modelo em Configurar IA.");
     var exe = Acha(ia); if (exe == null) throw new Aviso("Não achei o " + NOMES[ia] + " neste PC.");
     Match img = null; var b = V(d, "imagem") as string;
     if (!string.IsNullOrEmpty(b)) { img = Regex.Match(b, "^data:(image/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$"); if (!img.Success) throw new Aviso("Essa imagem não abriu. Use PNG ou JPG."); }
     string texto = Corta(V(d, "texto") as string ?? "", 30000), regras = Corta(V(d, "regras") as string ?? "", 12000), s;
     // pasta vazia e temporaria: a IA nao comeca dentro de nenhum projeto
     var pasta = Path.Combine(Path.GetTempPath(), "filtro-ia-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(pasta);
-    try { erroDaIA = ""; s = ia == "pc" ? DoClaude(exe, texto, img, regras, pasta) : ia == "codexpc" ? DoCodex(exe, texto, img, regras, pasta) : DoAgy(exe, texto, img, regras, pasta); }
+    try { erroDaIA = ""; s = ia == "pc" ? DoClaude(exe, texto, img, regras, pasta, modelo, web) : ia == "codexpc" ? DoCodex(exe, texto, img, regras, pasta, modelo, web) : DoAgy(exe, texto, img, regras, pasta, modelo, web); }
     finally { try { Directory.Delete(pasta, true); } catch { } }
-    if (string.IsNullOrEmpty(s)) throw new Aviso(Regex.IsMatch(erroDaIA ?? "", "limit|quota", RegexOptions.IgnoreCase) ? "O limite de uso do " + NOMES[ia] + " acabou por agora." : "O " + NOMES[ia] + " não respondeu. Veja se ele está conectado na sua conta.");
+    if (string.IsNullOrEmpty(s)) throw new Aviso(Regex.IsMatch(erroDaIA ?? "", "limit|quota", RegexOptions.IgnoreCase) ? "O limite de uso do " + NOMES[ia] + " acabou por agora." : "O " + NOMES[ia] + " não respondeu. Veja se ele está conectado na sua conta ou troque o modelo em Configurar IA.");
+    if (web) s = Regex.Replace(s, @"https://vertexaisearch\.cloud\.google\.com/grounding-api-redirect/[\w=-]+", x => Destino(x.Value));
     var m = Regex.Match(s, @"\{.*\}", RegexOptions.Singleline); object r = null;
     try { if (m.Success) r = Json().DeserializeObject(m.Value); } catch { }
     if (r == null) throw new Aviso("O " + NOMES[ia] + " respondeu fora do formato. Tente de novo.");
@@ -238,8 +261,9 @@ static class Programa {
       if (p.Metodo == "GRANDE") { Manda(s, "413 Payload Too Large", "{\"erro\":\"Imagem grande demais.\"}", cors); return; }
       if (p.Metodo == "OPTIONS" && site) { Manda(s, "204 No Content", "", cors.Concat(new[] { "Access-Control-Allow-Methods: GET, POST", "Access-Control-Allow-Headers: Content-Type", "Access-Control-Allow-Private-Network: true" }).ToArray()); return; }
       if (p.Metodo == "GET" && p.Caminho == "/ias") { Manda(s, "200 OK", Json().Serialize(IDS.Where(k => Acha(k) != null).Select(k => D("id", k, "n", NOMES[k])).ToList()), cors); return; }
+      if (p.Metodo == "GET" && p.Caminho == "/modelos" && p.Busca.StartsWith("ia=") && IDS.Contains(p.Busca.Substring(3))) { List<object> ms; lock (VEZ) ms = Modelos(p.Busca.Substring(3)); Manda(s, "200 OK", Json().Serialize(ms), cors); return; }
       if (p.Metodo == "GET" && p.Caminho == "/ler") {
-        if (p.Busca == "") { Manda(s, "200 OK", "{\"ler\":4}", cors); return; }
+        if (p.Busca == "") { Manda(s, "200 OK", "{\"ler\":5}", cors); return; }
         int ic = p.Busca.IndexOf("&c="); string x = p.Busca.StartsWith("u=") ? Uri.UnescapeDataString(ic < 0 ? p.Busca.Substring(2) : p.Busca.Substring(2, ic - 2)) : "", co = ic < 0 ? "" : Uri.UnescapeDataString(p.Busca.Substring(ic + 3)), lido = null;
         var re = LE.FirstOrDefault(k => Regex.IsMatch(x, k[1]));
         if (re == null || Regex.IsMatch(x, @"[\s#]") || co.Length > 4000 || (co != "") != (re[0] != "GET")) { Manda(s, "403 Forbidden", "{}", cors); return; }
