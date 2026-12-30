@@ -17,7 +17,7 @@ No tipo, escolha **Prompt de imagem**, **Prompt de vídeo**, **Prompt de texto**
 
 ## Scanner (opcional, só no computador)
 
-Clique em **Buscar no meu PC** e escolha a pasta ou o disco onde estão os seus modelos. O site mostra o que você já tem e quais LoRAs combinam com os seus modelos. Só nomes e tamanhos dos arquivos são lidos, e a lista fica no seu navegador.
+Clique em **Buscar no meu PC** e escolha a pasta ou o disco onde estão os seus modelos. Todas as subpastas entram na busca. O navegador não abre o disco inteiro nem as pastas do Windows: para isso, deixe o **Conectar-IA** ligado, e a janela do Windows abre com todos os discos. O site mostra o que você já tem e quais LoRAs combinam com os seus modelos. Só nomes e tamanhos dos arquivos são lidos, e a lista fica no seu navegador.
 
 ## Chat com IA (opcional)
 
@@ -31,6 +31,7 @@ Se você já usa o Claude, o Codex ou o Antigravity no computador, clique em **C
 
 - As perguntas usam a sua conta e o seu limite de uso.
 - O programa também busca em sites que o navegador não acessa sozinho, como ModelScope, CivArchive, PixAI, RunComfy, SandBase e Voice Models. Quem já tinha o programa precisa baixar a versão nova uma vez.
+- A busca no PC só começa depois que você escolhe a pasta, e lê apenas nomes e tamanhos.
 - O programa só atende este site. A IA recebe a pergunta e responde, sem executar comandos.
 - O Windows pode avisar que o programa é desconhecido, porque ele não tem assinatura digital. O código está na pasta `conectar`.
 - Para parar, clique com o botão direito no ícone e escolha **Desligar**. Para não ligar mais com o Windows, desmarque a opção no mesmo menu.

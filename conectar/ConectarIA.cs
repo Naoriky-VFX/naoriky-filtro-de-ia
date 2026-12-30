@@ -2,9 +2,9 @@
 // So atende o site abaixo, so escuta neste PC, e a IA so le a pergunta e responde: sem comandos, sem arquivos, sem navegador.
 // Montar: montar.bat (usa o compilador que ja vem no Windows)
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.IO; using System.Linq; using System.Net; using System.Net.Sockets;
-using System.Text; using System.Text.RegularExpressions; using System.Threading; using System.Web.Script.Serialization; using System.Windows.Forms; using Microsoft.Win32;
+using System.Runtime.InteropServices; using System.Text; using System.Text.RegularExpressions; using System.Threading; using System.Web.Script.Serialization; using System.Windows.Forms; using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Conectar IA - Naoriky Filtro de IA")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
 class Aviso : Exception { public Aviso(string m) : base(m) { } }
 class Pedido { public string Metodo, Caminho, Busca = ""; public Dictionary<string,string> Cab = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase); public byte[] Corpo = new byte[0]; public string C(string n) { string v; return Cab.TryGetValue(n, out v) ? v : ""; } }
 static class Programa {
@@ -155,6 +155,77 @@ static class Programa {
     if (corpo != "") { var b = Encoding.UTF8.GetBytes(corpo); q.ContentType = corpo[0] == '{' ? "application/json" : "application/x-www-form-urlencoded"; q.ContentLength = b.Length; using (var w = q.GetRequestStream()) w.Write(b, 0, b.Length); }
     using (var r = (HttpWebResponse)q.GetResponse()) { if (r.StatusCode != HttpStatusCode.OK) return null; using (var l = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) { var b = new char[12000000]; int n = l.ReadBlock(b, 0, b.Length); return new string(b, 0, n); } }
   }
+  // ===== busca no PC: so comeca depois que a pessoa escolhe a pasta na janela do Windows; le nomes e tamanhos, nunca o conteudo =====
+  [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)] struct Item { public uint atr; public long c, a, g; public uint altoT, baixoT, marca, r1; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string nome; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string curto; }
+  [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileExW(string f, int info, out Item i, int op, IntPtr x, int extra);
+  [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool FindNextFileW(IntPtr h, out Item i);
+  [DllImport("kernel32")] static extern bool FindClose(IntPtr h);
+  [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr CreateFileW(string f, uint acesso, uint junto, IntPtr s, uint abre, uint op, IntPtr m);
+  [DllImport("kernel32")] static extern bool GetFileSizeEx(IntPtr h, out long t);
+  [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern uint GetFinalPathNameByHandleW(IntPtr h, StringBuilder s, uint n, uint op);
+  [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+  static readonly IntPtr NADA = new IntPtr(-1);
+  static readonly Regex PESO = new Regex(@"\.(safetensors|gguf|ckpt|pt|pth|bin|sft)$", RegexOptions.IgnoreCase), PULA = new Regex(@"^(node_modules|\.git|__pycache__|python_embeded|python_embedded|site-packages|venv|\.venv|winsxs|\$recycle\.bin|system volume information)$", RegexOptions.IgnoreCase);
+  static string Longo(string p) { return p.StartsWith(@"\\?\") ? p : p.StartsWith(@"\\") ? @"\\?\UNC\" + p.Substring(2) : @"\\?\" + p; }
+  class Busca {
+    public volatile bool Fim, Para; public long Vistos; public double Feito; public readonly List<object[]> L = new List<object[]>(); string raiz; readonly List<string> links = new List<string>();
+    static bool Dentro(string p, string de) { return (p + "\\").StartsWith(de.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
+    public void Comeca(string pasta) {
+      raiz = Alvo(Longo(pasta)) ?? Longo(pasta); var partes = pasta.TrimEnd('\\').Split('\\'); int m = Array.FindLastIndex(partes, x => x.Equals("models", StringComparison.OrdinalIgnoreCase));
+      // escolheu uma pasta de dentro de models: manda o caminho a partir dela, para saber se e lora, vae...
+      try { Anda(raiz, string.Join("/", partes.Skip(m > 0 ? m - 1 : partes.Length - 1)), 0, 100); } catch { } Fim = true;
+    }
+    void Poe(string c, long b) { lock (L) L.Add(new object[] { c, b }); }
+    void Anda(string d, string cam, int fundo, double fatia) {
+      if (Para) return;
+      var subs = new List<string[]>(); Item i; bool plugins = cam.EndsWith("custom_nodes", StringComparison.OrdinalIgnoreCase); string b = d.TrimEnd('\\') + "\\";
+      var h = FindFirstFileExW(b + "*", 1, out i, 0, IntPtr.Zero, 2);
+      if (h != NADA) try { do {
+        if (i.nome == "." || i.nome == "..") continue; Vistos++;
+        bool pasta = (i.atr & 16) != 0, link = (i.atr & 1024) != 0 && (i.marca == 0xA000000C || i.marca == 0xA0000003);
+        if (pasta) {
+          if (plugins) { Poe(cam + "/" + i.nome + "/_", 0); continue; }
+          if (PULA.IsMatch(i.nome) || fundo > 100) continue; string alvo = b + i.nome;
+          // atalho de pasta: segue uma vez so, e nunca para onde ja vai passar
+          if (link) { alvo = Alvo(alvo); if (alvo == null || Dentro(alvo, raiz) || Dentro(raiz, alvo) || links.Any(x => Dentro(alvo, x))) continue; links.Add(alvo); }
+          subs.Add(new[] { alvo, cam + "/" + i.nome });
+        } else if (PESO.IsMatch(i.nome)) { long t = link ? Tamanho(b + i.nome) : ((long)i.altoT << 32) | i.baixoT; if (t >= 5000000) Poe(cam + "/" + i.nome, t); }
+      } while (!Para && FindNextFileW(h, out i)); } finally { FindClose(h); }
+      if (subs.Count == 0) Feito += fatia; foreach (var s in subs) Anda(s[0], s[1], fundo + 1, fatia / subs.Count);
+    }
+    static IntPtr Abre(string p) { return CreateFileW(p, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero); }
+    static string Alvo(string p) { var h = Abre(p); if (h == NADA) return null; try { var s = new StringBuilder(33000); return GetFinalPathNameByHandleW(h, s, 32900, 0) == 0 ? null : s.ToString(); } finally { CloseHandle(h); } }
+    static long Tamanho(string p) { var h = Abre(p); if (h == NADA) return 0; try { long t; return GetFileSizeEx(h, out t) ? t : 0; } finally { CloseHandle(h); } }
+  }
+  delegate bool CadaJanela(IntPtr h, IntPtr x);
+  [DllImport("user32")] static extern bool EnumThreadWindows(uint fio, CadaJanela f, IntPtr x);
+  [DllImport("kernel32")] static extern uint GetCurrentThreadId();
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr d, int x, int y, int l, int a, uint op);
+  [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
+  static Busca busca; static readonly object JANELA = new object();
+  static string pastaDeTeste; // so pela linha de comando: Conectar-IA.exe <porta> <pasta>
+  static string Escolhe() {
+    if (pastaDeTeste != null) return pastaDeTeste;
+    string r = "";
+    var t = new Thread(() => { using (var dono = new Form { TopMost = true, ShowInTaskbar = false, FormBorderStyle = FormBorderStyle.None, Size = new Size(1, 1), Opacity = 0, StartPosition = FormStartPosition.CenterScreen, Icon = Icone() }) using (var f = new FolderBrowserDialog { Description = "ESCOLHA O DISCO OU A PASTA PARA BUSCAR", RootFolder = Environment.SpecialFolder.MyComputer, ShowNewFolderButton = false }) {
+      dono.Show(); dono.Activate();
+      // a janela do Windows nasce atras do navegador: traz para a frente
+      uint fio = GetCurrentThreadId();
+      new Thread(() => { for (int n = 0; n < 60; n++) { Thread.Sleep(50); IntPtr j = IntPtr.Zero; EnumThreadWindows(fio, (h, x) => { var c = new StringBuilder(20); GetClassName(h, c, 20); if (c.ToString() == "#32770" && IsWindowVisible(h)) j = h; return true; }, IntPtr.Zero);
+        if (j != IntPtr.Zero) { SetWindowPos(j, NADA, 0, 0, 0, 0, 0x43); SetForegroundWindow(j); if (n > 8) return; } } }) { IsBackground = true }.Start();
+      if (f.ShowDialog(dono) == DialogResult.OK) r = f.SelectedPath; } });
+    t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join(); return r;
+  }
+  static void Pasta(Stream s, Pedido p, string[] cors) {
+    if (p.Metodo == "GET") { var b = busca; if (b == null) { Manda(s, "404 Not Found", "{}", cors); return; }
+      bool fim = b.Fim; string l = "[]"; int n; lock (b.L) { n = b.L.Count; if (fim) l = Json().Serialize(b.L); }
+      Manda(s, "200 OK", "{\"fim\":" + (fim ? "true" : "false") + ",\"vistos\":" + b.Vistos + ",\"achados\":" + n + ",\"feito\":" + (int)Math.Min(99, b.Feito) + ",\"l\":" + l + "}", cors); return; }
+    if (!Monitor.TryEnter(JANELA)) { Manda(s, "409 Conflict", "{}", cors); return; }
+    try { var e = Escolhe(); if (e != "") { if (busca != null) busca.Para = true; var nova = new Busca(); busca = nova; new Thread(() => nova.Comeca(e), 16000000) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start(); }
+      Manda(s, "200 OK", e != "" ? "{\"ok\":true}" : "{\"ok\":false}", cors); } finally { Monitor.Exit(JANELA); }
+  }
   static void Atende(TcpClient t) {
     try { using (t) using (var s = t.GetStream()) {
       s.ReadTimeout = 20000; var p = Le(s); if (p == null) return;
@@ -168,13 +239,14 @@ static class Programa {
       if (p.Metodo == "OPTIONS" && site) { Manda(s, "204 No Content", "", cors.Concat(new[] { "Access-Control-Allow-Methods: GET, POST", "Access-Control-Allow-Headers: Content-Type", "Access-Control-Allow-Private-Network: true" }).ToArray()); return; }
       if (p.Metodo == "GET" && p.Caminho == "/ias") { Manda(s, "200 OK", Json().Serialize(IDS.Where(k => Acha(k) != null).Select(k => D("id", k, "n", NOMES[k])).ToList()), cors); return; }
       if (p.Metodo == "GET" && p.Caminho == "/ler") {
-        if (p.Busca == "") { Manda(s, "200 OK", "{\"ler\":2}", cors); return; }
+        if (p.Busca == "") { Manda(s, "200 OK", "{\"ler\":3}", cors); return; }
         int ic = p.Busca.IndexOf("&c="); string x = p.Busca.StartsWith("u=") ? Uri.UnescapeDataString(ic < 0 ? p.Busca.Substring(2) : p.Busca.Substring(2, ic - 2)) : "", co = ic < 0 ? "" : Uri.UnescapeDataString(p.Busca.Substring(ic + 3)), lido = null;
         var re = LE.FirstOrDefault(k => Regex.IsMatch(x, k[1]));
         if (re == null || Regex.IsMatch(x, @"[\s#]") || co.Length > 4000 || (co != "") != (re[0] != "GET")) { Manda(s, "403 Forbidden", "{}", cors); return; }
         try { lido = Baixa(x, re[0], co); } catch { }
         Manda(s, lido == null ? "502 Bad Gateway" : "200 OK", lido ?? "{}", cors); return;
       }
+      if (p.Caminho == "/pasta" && (p.Metodo == "GET" || p.Metodo == "POST")) { Pasta(s, p, cors); return; }
       if (p.Metodo != "POST" || p.Caminho != "/claude") { Manda(s, "403 Forbidden", "{}", cors); return; }
       object r;
       try { lock (VEZ) r = Pergunta(Json().Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(p.Corpo))); }
@@ -226,7 +298,7 @@ static class Programa {
   }
 
   [STAThread] static void Main(string[] a) {
-    if (a.Length > 0) int.TryParse(a[0], out porta);
+    if (a.Length > 0) int.TryParse(a[0], out porta); if (a.Length > 1) pastaDeTeste = a[1];
     Application.EnableVisualStyles(); Atualiza();
     var l = new TcpListener(IPAddress.Loopback, porta); l.ExclusiveAddressUse = true;
     try { l.Start(); } catch (SocketException) { return; } // ja esta ligado
